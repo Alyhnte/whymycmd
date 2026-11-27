@@ -1,0 +1,18 @@
+[package]
+name = "whymycmd-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Stable application facade shared by the CLI, GUI and service"
+
+[dependencies]
+whymycmd-core = { path = "../whymycmd-core" }
+whymycmd-store = { path = "../whymycmd-store" }
+whymycmd-capture = { path = "../whymycmd-capture" }
+whymycmd-forensic = { path = "../whymycmd-forensic" }
+whymycmd-why = { path = "../whymycmd-why" }
+whymycmd-rules = { path = "../whymycmd-rules" }
+whymycmd-system = { path = "../whymycmd-system" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = "3"

@@ -1,0 +1,10 @@
+[package]
+name = "whymycmd-why"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line decoding, process ancestry, attribution, risk and ATT&CK mapping"
+
+[dependencies]
+serde = { workspace = true }
+whymycmd-core = { path = "../whymycmd-core" }

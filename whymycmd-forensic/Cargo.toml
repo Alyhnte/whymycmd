@@ -1,0 +1,24 @@
+[package]
+name = "whymycmd-forensic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Retroactive Windows execution evidence for whymycmd"
+
+[dependencies]
+whymycmd-core = { path = "../whymycmd-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = "0.4"
+roxmltree = "0.21"
+evtx = { version = "0.15", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_EventLog",
+    "Win32_System_Registry",
+    "Wdk_Storage_FileSystem",
+] }

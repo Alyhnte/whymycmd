@@ -1,0 +1,16 @@
+[package]
+name = "whymycmd-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+ctrlc = "3"
+serde = { workspace = true }
+serde_json = { workspace = true }
+whymycmd-app = { path = "../whymycmd-app" }
+whymycmd-core = { path = "../whymycmd-core" }
+whymycmd-rules = { path = "../whymycmd-rules" }
+whymycmd-store = { path = "../whymycmd-store" }
+whymycmd-system = { path = "../whymycmd-system" }

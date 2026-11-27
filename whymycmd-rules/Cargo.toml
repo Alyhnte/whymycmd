@@ -1,0 +1,23 @@
+[package]
+name = "whymycmd-rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Versioned rules, backtesting, trusted loading and Sigma import"
+
+[dependencies]
+whymycmd-core = { path = "../whymycmd-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+getrandom = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+] }

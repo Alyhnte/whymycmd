@@ -1,0 +1,16 @@
+[package]
+name = "whymycmd-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+whymycmd-core = { path = "../whymycmd-core" }
+whymycmd-app = { path = "../whymycmd-app" }
+whymycmd-rules = { path = "../whymycmd-rules" }
+whymycmd-store = { path = "../whymycmd-store" }
+whymycmd-ipc = { path = "../whymycmd-ipc" }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"

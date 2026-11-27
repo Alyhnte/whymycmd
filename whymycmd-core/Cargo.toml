@@ -1,0 +1,11 @@
+[package]
+name = "whymycmd-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared data contracts for whymycmd"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
