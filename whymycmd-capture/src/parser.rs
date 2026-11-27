@@ -71,26 +71,141 @@ pub fn read_unicode_string(bytes: &[u8], pos: &mut usize) -> Result<String> {
     Ok(String::from_utf16_lossy(&units))
 }
 
-/// Decode a `ProcessStart` payload: pid, parent pid, image and optional command line.
-pub fn decode_start_payload(payload: &[u8]) -> Result<(u32, u32, String, Option<String>)> {
-    let pid = u32_at(payload, 0)?;
-    let parent_pid = u32_at(payload, 4)?;
-    let mut pos = 8usize;
-    let image_path = read_unicode_string(payload, &mut pos)?;
-    let command_line = if pos < payload.len() {
-        match read_unicode_string(payload, &mut pos) {
-            Ok(text) if !text.is_empty() => Some(text),
-            _ => None,
+fn plausible_image(text: &str) -> bool {
+    text.len() >= 4
+        && text.len() < 32_768
+        && !text.chars().any(char::is_control)
+        && (text.contains('\\') || text.to_ascii_lowercase().ends_with(".exe"))
+}
+
+/// Find the first length-prefixed UTF-16 string that looks like an image path.
+///
+/// `Microsoft-Windows-Kernel-Process` has several versions with different
+/// fields before `ImageName` (CreateTime, sequence numbers, flags, token data,
+/// SID). Scanning for the path avoids hard-coding one version's offsets.
+fn find_image(payload: &[u8]) -> Result<(String, usize)> {
+    // The length prefix can land on an odd byte offset after a SID, so scan
+    // every offset and keep the longest plausible path (a false prefix inside
+    // the string always yields a shorter one).
+    let mut best: Option<(String, usize)> = None;
+    for pos in 0..payload.len().saturating_sub(1) {
+        let mut cursor = pos;
+        if let Ok(text) = read_unicode_string(payload, &mut cursor) {
+            if plausible_image(&text)
+                && best
+                    .as_ref()
+                    .is_none_or(|(current, _)| text.len() > current.len())
+            {
+                best = Some((text, cursor));
+            }
         }
-    } else {
-        None
+    }
+    best.ok_or_else(|| Error::InvalidInput("no image path in ETW payload".into()))
+}
+
+/// Read a NUL-terminated UTF-16 string (used by ProcessStart v4+).
+fn read_nt_unicode(payload: &[u8], pos: usize) -> Option<(String, usize)> {
+    let mut cursor = pos;
+    let mut units = Vec::new();
+    while cursor + 2 <= payload.len() {
+        let unit = u16_at(payload, cursor).ok()?;
+        cursor += 2;
+        if unit == 0 {
+            let text = String::from_utf16_lossy(&units);
+            return Some((text, cursor));
+        }
+        units.push(unit);
+    }
+    None
+}
+
+/// Find the longest NUL-terminated path in a v4+ payload.
+fn find_nt_image(payload: &[u8]) -> Result<(String, usize)> {
+    let mut best: Option<(String, usize)> = None;
+    for pos in (0..payload.len().saturating_sub(1)).step_by(2) {
+        if let Some((text, end)) = read_nt_unicode(payload, pos) {
+            if plausible_image(&text)
+                && best
+                    .as_ref()
+                    .is_none_or(|(current, _)| text.len() > current.len())
+            {
+                best = Some((text, end));
+            }
+        }
+    }
+    best.ok_or_else(|| Error::InvalidInput("no NT image path in ETW payload".into()))
+}
+
+fn plausible_parent(value: u32, pid: u32) -> bool {
+    value != 0 && value != pid && value <= 1_048_576
+}
+
+/// Decode a `ProcessStart` payload with the event schema version.
+///
+/// The manifest layouts are: v0 image at byte 20, v1/v2 at 24, and v3 after a
+/// variable-length SID at 48. Fixtures use a simpler legacy layout, so a
+/// version-specific attempt is always followed by a tolerant fallback scan.
+pub fn decode_start_payload_versioned(
+    payload: &[u8],
+    version: u8,
+) -> Result<(u32, u32, String, Option<String>)> {
+    let pid = u32_at(payload, 0)?;
+    let parent_pid = [12usize, 20, 4]
+        .iter()
+        .filter_map(|&offset| u32_at(payload, offset).ok())
+        .find(|&value| plausible_parent(value, pid))
+        .unwrap_or(0);
+
+    let known_offset = match version {
+        0 => Some(20usize),
+        1 | 2 => Some(24usize),
+        3 => {
+            // MandatoryLabel SID: revision, sub-authority count, 6-byte authority,
+            // then count * 4 bytes of sub-authorities.
+            let count = *payload.get(49).unwrap_or(&0) as usize;
+            Some(48 + 8 + count * 4)
+        }
+        _ => None,
     };
+
+    if version >= 4 {
+        let (image_path, _pos) = find_nt_image(payload)?;
+        return Ok((pid, parent_pid, image_path, None));
+    }
+    let located = known_offset.and_then(|offset| {
+        let mut cursor = offset;
+        read_unicode_string(payload, &mut cursor)
+            .ok()
+            .filter(|text| plausible_image(text))
+            .map(|text| (text, cursor))
+    });
+    let (image_path, mut pos) = match located {
+        Some(found) => found,
+        None => find_image(payload)?,
+    };
+    let command_line = read_unicode_string(payload, &mut pos)
+        .ok()
+        .filter(|text| !text.is_empty() && !plausible_image(text));
     Ok((pid, parent_pid, image_path, command_line))
 }
 
+/// Decode a legacy `ProcessStart` fixture payload.
+pub fn decode_start_payload(payload: &[u8]) -> Result<(u32, u32, String, Option<String>)> {
+    decode_start_payload_versioned(payload, 0)
+}
+
 /// Decode a `ProcessStop` payload: pid and exit status.
+///
+/// Manifest versions place the exit code after CreateTime/ExitTime; the byte
+/// fixtures place it directly after the pid. Pick the first plausible value.
 pub fn decode_stop_payload(payload: &[u8]) -> Result<(u32, u32)> {
-    Ok((u32_at(payload, 0)?, u32_at(payload, 4)?))
+    let pid = u32_at(payload, 0)?;
+    let exit_code = [24usize, 4, 28]
+        .iter()
+        .filter_map(|&offset| u32_at(payload, offset).ok())
+        .find(|&value| value <= 65_535)
+        .ok_or_else(|| Error::InvalidInput("ETW ProcessStop has no exit code".into()))?;
+    Ok((pid, exit_code))
 }
 
 /// Decode a kernel process record into the shared observed-event shape.
@@ -100,7 +215,8 @@ pub fn decode_stop_payload(payload: &[u8]) -> Result<(u32, u32)> {
 pub fn decode_process_record(record: &ProcessRecord<'_>) -> Result<Option<ObservedEvent>> {
     match record.id {
         PROCESS_START_ID => {
-            let (pid, parent_pid, image_path, command_line) = decode_start_payload(record.payload)?;
+            let (pid, parent_pid, image_path, command_line) =
+                decode_start_payload_versioned(record.payload, record.version)?;
             if image_path.is_empty() {
                 return Err(Error::InvalidInput("ETW ProcessStart has no image".into()));
             }
@@ -283,6 +399,79 @@ mod tests {
 
         let bare = start_payload_fixture("powershell.exe", None);
         assert_eq!(decode_start_payload(&bare).unwrap().3, None);
+    }
+
+    fn manifest_start(pid: u32, parent: u32, version: u8, image: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&pid.to_le_bytes());
+        if version >= 3 {
+            bytes.extend_from_slice(&7u64.to_le_bytes()); // ProcessSequenceNumber
+        }
+        bytes.extend_from_slice(&0u64.to_le_bytes()); // CreateTime
+        bytes.extend_from_slice(&parent.to_le_bytes());
+        if version >= 3 {
+            bytes.extend_from_slice(&3u64.to_le_bytes()); // ParentProcessSequenceNumber
+        }
+        bytes.extend_from_slice(&1u32.to_le_bytes()); // SessionID
+        if version >= 1 {
+            bytes.extend_from_slice(&0u32.to_le_bytes()); // Flags
+        }
+        if version >= 3 {
+            bytes.extend_from_slice(&2u32.to_le_bytes()); // TokenElevationType
+            bytes.extend_from_slice(&1u32.to_le_bytes()); // TokenIsElevated
+            bytes.extend_from_slice(&[0u8; 12]); // MandatoryLabel SID
+        }
+        bytes.extend_from_slice(&((image.len() * 2) as u16).to_le_bytes());
+        for unit in image.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn decodes_real_manifest_start_versions() {
+        let image = r"\Device\HarddiskVolume3\Windows\System32\cmd.exe";
+        for version in 0..=3 {
+            let payload = manifest_start(4242, 8, version, image);
+            let (pid, parent, decoded, _) = decode_start_payload(&payload).unwrap();
+            assert_eq!(pid, 4242, "version {version}");
+            assert_eq!(parent, 8, "version {version}");
+            assert_eq!(decoded, image, "version {version}");
+        }
+    }
+
+    #[test]
+    fn decodes_v4_null_terminated_image() {
+        let image = r"\Device\HarddiskVolume5\Windows\System32\cmd.exe";
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&852u32.to_le_bytes());
+        payload.extend_from_slice(&232_815u64.to_le_bytes());
+        payload.extend_from_slice(&0u64.to_le_bytes());
+        payload.extend_from_slice(&44_064u32.to_le_bytes());
+        payload.extend_from_slice(&201_652u64.to_le_bytes());
+        payload.extend_from_slice(&7u32.to_le_bytes());
+        payload.extend_from_slice(&3u32.to_le_bytes());
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        payload.extend_from_slice(&[0, 0, 0, 0, 0, 0x10, 0, 0x20, 0, 0]);
+        for unit in image.encode_utf16() {
+            payload.extend_from_slice(&unit.to_le_bytes());
+        }
+        payload.extend_from_slice(&[0, 0]);
+        let (pid, parent, decoded, _) = decode_start_payload_versioned(&payload, 4).unwrap();
+        assert_eq!(pid, 852);
+        assert_eq!(parent, 44_064);
+        assert_eq!(decoded, image);
+    }
+
+    #[test]
+    fn decodes_manifest_stop_payload() {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&4242u32.to_le_bytes());
+        payload.extend_from_slice(&0u64.to_le_bytes()); // CreateTime
+        payload.extend_from_slice(&0u64.to_le_bytes()); // ExitTime
+        payload.extend_from_slice(&0u32.to_le_bytes()); // ExitCode
+        assert_eq!(decode_stop_payload(&payload).unwrap(), (4242, 0));
     }
 
     #[test]

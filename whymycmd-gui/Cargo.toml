@@ -8,3 +8,5 @@ license.workspace = true
 whymycmd-app = { path = "../whymycmd-app" }
 whymycmd-core = { path = "../whymycmd-core" }
 eframe = { version = "0.33.3", default-features = false, features = ["glow", "default_fonts"] }
+tray-icon = "0.27.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }

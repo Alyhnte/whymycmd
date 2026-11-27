@@ -129,7 +129,7 @@ pub struct EventFilters {
 }
 
 /// The live-view subset accepted by `watch`.
-#[derive(Debug, Clone, Copy, Args)]
+#[derive(Debug, Clone, Args)]
 pub struct WatchFilters {
     #[arg(long)]
     pub console: bool,
@@ -137,6 +137,9 @@ pub struct WatchFilters {
     pub hidden: bool,
     #[arg(long, value_name = "SCORE")]
     pub risk: Option<u8>,
+    /// Stop automatically after this span. Used by unattended capture tests.
+    #[arg(long = "for", value_name = "SPAN")]
+    pub duration: Option<String>,
 }
 
 #[derive(Debug, Clone, Args)]

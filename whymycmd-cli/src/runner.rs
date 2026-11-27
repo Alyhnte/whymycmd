@@ -508,6 +508,24 @@ fn dispatch(app: Arc<App>, command: Command, lang: Language, json: bool) -> Outp
         },
         Command::Watch { filters, enforce } => {
             let stop = StopFlag::new();
+            if let Some(span) = &filters.duration {
+                let millis = match parse_span(span) {
+                    Ok(value) if value > 0 => value as u64,
+                    _ => {
+                        return setup_failure(
+                            id,
+                            lang,
+                            json,
+                            Error::InvalidInput(format!("invalid --for span: {span}")),
+                        )
+                    }
+                };
+                let deadline_stop = stop.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(millis));
+                    deadline_stop.set();
+                });
+            }
             if let Err(error) = set_stop_handler(&stop) {
                 return setup_failure(id, lang, json, error);
             }

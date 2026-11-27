@@ -42,7 +42,9 @@ jobs:
           files: |
             whymycmd-*.zip
             whymycmd-*.sha256
-          generate_release_notes: true
+          generate_release_notes: false
+          name: ${{ github.ref_name }}
+          body: ${{ github.ref_name }}
       - name: Provenance
         uses: actions/attest-build-provenance@v2
         with:

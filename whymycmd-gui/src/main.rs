@@ -1,15 +1,12 @@
 //! `whymycmd-gui` — a dark eframe/egui front end for the typed app facade.
 //!
-//! Tray icon and desktop notifications are intentionally **omitted**: a tray
-//! needs its own Win32 message-loop integration, and no tray crate integrates
-//! cleanly with eframe's winit-owned loop without unsafe window handle plumbing.
-//! Rather than fake a tray, all live status is shown in the window header and
-//! the Sources page. The facade still receives notifications through the
-//! bounded `ChannelNotifier` in `backend.rs`.
+//! The tray icon uses our own bundled artwork and the `tray-icon` crate; its
+//! events are polled from the egui tick, keeping the two event loops separate.
 
 mod app;
 mod backend;
 mod i18n;
+mod tray;
 mod viewmodel;
 
 use std::sync::Arc;
@@ -47,6 +44,13 @@ fn main() -> eframe::Result<()> {
         ..eframe::NativeOptions::default()
     };
 
+    let tray = match tray::spawn(include_bytes!("../assets/whymycmd-icon.png")) {
+        Ok(tray) => Some(tray),
+        Err(error) => {
+            eprintln!("tray icon unavailable: {error}");
+            None
+        }
+    };
     let gui_app = app.clone();
     eframe::run_native(
         "whymycmd",
@@ -64,7 +68,7 @@ fn main() -> eframe::Result<()> {
             style.visuals.selection.bg_fill = egui::Color32::from_rgb(0x2D, 0x4A, 0x6B);
             style.spacing.item_spacing = egui::vec2(8.0, 6.0);
             ctx.set_style(style);
-            Ok(Box::new(GuiApp::new(gui_app.clone())) as Box<dyn eframe::App>)
+            Ok(Box::new(GuiApp::new(gui_app.clone(), tray)) as Box<dyn eframe::App>)
         }),
     )
 }

@@ -97,10 +97,11 @@ pub struct GuiApp {
     export_name: String,
     export_include_forensic: bool,
     export_result: Option<ExportResult>,
+    _tray: Option<crate::tray::Tray>,
 }
 
 impl GuiApp {
-    pub fn new(app: Arc<App>) -> Self {
+    pub fn new(app: Arc<App>, tray: Option<crate::tray::Tray>) -> Self {
         let lang = app
             .settings()
             .ok()
@@ -144,6 +145,7 @@ impl GuiApp {
             export_name: "launch-export.jsonl".to_string(),
             export_include_forensic: false,
             export_result: None,
+            _tray: tray,
         };
         gui.set_status(Key::CatchupPending, &[]);
         gui.refresh_all();
@@ -1435,6 +1437,12 @@ impl GuiApp {
 
 impl eframe::App for GuiApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(event) = crate::tray::next_event() {
+            if crate::tray::should_show(&event) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
         self.pump();
         self.render_header(ctx);
         self.render_nav(ctx);

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use whymycmd_core::evidence::EvidenceKind;
 use whymycmd_core::{Error, EventSink, ProcessSource, Result, StopFlag};
 use windows::core::{Error as WinError, GUID, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Diagnostics::Etw::{
     CloseTrace, EnableTraceEx2, OpenTraceW, ProcessTrace, QueryTraceW, StartTraceW, StopTraceW,
@@ -238,8 +238,11 @@ impl LiveSession {
     fn open_consumer(&self, context: &mut CallbackContext) -> Result<PROCESSTRACE_HANDLE> {
         let name_wide = wide(&self.name);
         unsafe {
+            // Real-time consumers name the session in `LoggerName`; `LogFileName`
+            // must stay NULL (a non-NULL value makes OpenTrace treat it as a path).
             let mut logfile = EVENT_TRACE_LOGFILEW {
-                LogFileName: windows::core::PWSTR(name_wide.as_ptr() as *mut u16),
+                LogFileName: windows::core::PWSTR::null(),
+                LoggerName: windows::core::PWSTR(name_wide.as_ptr() as *mut u16),
                 ..EVENT_TRACE_LOGFILEW::default()
             };
             logfile.Anonymous1.ProcessTraceMode =
@@ -248,7 +251,11 @@ impl LiveSession {
             logfile.Context = context as *mut CallbackContext as *mut c_void;
             let handle = OpenTraceW(&mut logfile);
             if handle.Value == u64::MAX {
-                return Err(Error::Windows("OpenTraceW failed for live session".into()));
+                let detail = GetLastError();
+                return Err(Error::Windows(format!(
+                    "OpenTraceW failed for live session '{}': win32 error {:?}",
+                    self.name, detail
+                )));
             }
             Ok(handle)
         }
