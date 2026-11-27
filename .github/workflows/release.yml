@@ -22,6 +22,16 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           powershell -File scripts/i18n-check.ps1
+      - name: Extract release notes
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          awk -v header="## v$tag" '
+            index($0, header) == 1 { found = 1; next }
+            found && /^## v/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.txt
+          test -s release-notes.txt
       - name: Build
         run: cargo build --release -p whymycmd-cli -p whymycmd-gui -p whymycmd-service
       - name: Smoke test
@@ -44,7 +54,7 @@ jobs:
             whymycmd-*.sha256
           generate_release_notes: false
           name: ${{ github.ref_name }}
-          body: ${{ github.ref_name }}
+          body_path: release-notes.txt
       - name: Provenance
         uses: actions/attest-build-provenance@v2
         with:
