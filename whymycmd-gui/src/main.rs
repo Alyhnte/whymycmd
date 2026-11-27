@@ -6,6 +6,7 @@
 mod app;
 mod backend;
 mod i18n;
+mod style;
 mod tray;
 mod viewmodel;
 
@@ -68,7 +69,22 @@ fn main() -> eframe::Result<()> {
             style.visuals.selection.bg_fill = egui::Color32::from_rgb(0x2D, 0x4A, 0x6B);
             style.spacing.item_spacing = egui::vec2(8.0, 6.0);
             ctx.set_style(style);
-            Ok(Box::new(GuiApp::new(gui_app.clone(), tray)) as Box<dyn eframe::App>)
+            style::Theme::Midnight.apply(ctx);
+            let logo = {
+                let loaded = image::load_from_memory(include_bytes!("../assets/whymycmd-icon.png"))
+                    .expect("bundled icon");
+                let rgba = loaded.to_rgba8();
+                let (width, height) = rgba.dimensions();
+                ctx.load_texture(
+                    "whymycmd-logo",
+                    egui::ColorImage::from_rgba_premultiplied(
+                        [width as usize, height as usize],
+                        rgba.as_raw(),
+                    ),
+                    egui::TextureOptions::LINEAR,
+                )
+            };
+            Ok(Box::new(GuiApp::new(gui_app.clone(), tray, logo)) as Box<dyn eframe::App>)
         }),
     )
 }

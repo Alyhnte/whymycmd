@@ -16,6 +16,7 @@ use crate::backend::{
     self, Backend, CatchUp, Command, Reply, CATCHUP_DAYS, DAY_MS, EXPORT_FORMATS,
 };
 use crate::i18n::{self, Key};
+use crate::style::{self, Theme};
 use crate::viewmodel::{
     self, action_text, build_rows, cause_text, check_state_color, check_state_text,
     confidence_text, filter_rows, format_bytes, format_duration, format_utc, risk_color,
@@ -98,10 +99,12 @@ pub struct GuiApp {
     export_include_forensic: bool,
     export_result: Option<ExportResult>,
     _tray: Option<crate::tray::Tray>,
+    theme: Theme,
+    logo: egui::TextureHandle,
 }
 
 impl GuiApp {
-    pub fn new(app: Arc<App>, tray: Option<crate::tray::Tray>) -> Self {
+    pub fn new(app: Arc<App>, tray: Option<crate::tray::Tray>, logo: egui::TextureHandle) -> Self {
         let lang = app
             .settings()
             .ok()
@@ -146,6 +149,8 @@ impl GuiApp {
             export_include_forensic: false,
             export_result: None,
             _tray: tray,
+            theme: Theme::Midnight,
+            logo,
         };
         gui.set_status(Key::CatchupPending, &[]);
         gui.refresh_all();
@@ -357,99 +362,161 @@ impl GuiApp {
     }
 
     fn render_header(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(self.t(Key::AppTitle));
-                ui.separator();
-                ui.label(self.t(Key::Status));
-                ui.label(truncate(&self.status, 110));
+        egui::TopBottomPanel::top("header")
+            .exact_height(64.0)
+            .show(ctx, |ui| {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.add(egui::Image::new(&self.logo).fit_to_exact_size(egui::vec2(36.0, 36.0)));
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new("whymycmd")
+                                .size(18.0)
+                                .strong()
+                                .color(self.theme.accent()),
+                        );
+                        ui.label(
+                            egui::RichText::new(self.t(Key::AppTitle))
+                                .size(10.0)
+                                .color(self.theme.muted()),
+                        );
+                    });
+                    ui.add_space(10.0);
+                    style::badge(ui, &truncate(&self.status, 42), self.theme.accent2());
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mut language_index = match self.lang {
-                        Language::En => 0,
-                        Language::Tr => 1,
-                    };
-                    let labels = [self.t(Key::English), self.t(Key::Turkish)];
-                    let response = egui::ComboBox::from_label(self.t(Key::LanguageLabel))
-                        .selected_text(labels[language_index])
-                        .show_index(ui, &mut language_index, labels.len(), |i| labels[i]);
-                    if response.changed() {
-                        self.lang = if language_index == 0 {
-                            Language::En
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(self.t(Key::RefreshAll)).clicked() {
+                            self.refresh_all();
+                        }
+                        let watch_label = if self.watch_active || self.watch_starting {
+                            self.t(Key::WatchOff)
                         } else {
-                            Language::Tr
+                            self.t(Key::WatchOn)
                         };
-                        self.lang_from_settings = false;
-                        self.backend.send(Command::SetLanguage(self.lang));
-                        self.set_status(Key::StatusReady, &[]);
-                    }
-                    let watch_label = if self.watch_active || self.watch_starting {
-                        self.t(Key::WatchOff)
-                    } else {
-                        self.t(Key::WatchOn)
-                    };
-                    if ui.button(watch_label).clicked() {
-                        self.toggle_watch();
-                    }
-                    let live_label = self.t(Key::LiveWatch);
-                    ui.label(live_label);
-                    if ui.button(self.t(Key::RefreshAll)).clicked() {
-                        self.refresh_all();
-                    }
+                        let watch =
+                            ui.add(egui::Button::new(watch_label).fill(if self.watch_active {
+                                self.theme.accent().gamma_multiply(0.30)
+                            } else {
+                                self.theme.card()
+                            }));
+                        if watch.clicked() {
+                            self.toggle_watch();
+                        }
+                        if self.watch_active {
+                            style::live_dot(ui, self.theme.accent());
+                        }
+                        ui.add_space(4.0);
+                        let theme_name = match self.theme {
+                            Theme::Midnight => self.t(Key::ThemeMidnight),
+                            Theme::Slate => self.t(Key::ThemeSlate),
+                            Theme::Light => self.t(Key::ThemeLight),
+                        };
+                        if ui
+                            .button(format!("{}: {}", self.t(Key::ThemeLabel), theme_name))
+                            .clicked()
+                        {
+                            self.theme = self.theme.next();
+                            self.theme.apply(ctx);
+                        }
+                        let mut language_index = match self.lang {
+                            Language::En => 0,
+                            Language::Tr => 1,
+                        };
+                        let labels = [self.t(Key::English), self.t(Key::Turkish)];
+                        let response = egui::ComboBox::from_label(self.t(Key::LanguageLabel))
+                            .selected_text(labels[language_index])
+                            .show_index(ui, &mut language_index, labels.len(), |i| labels[i]);
+                        if response.changed() {
+                            self.lang = if language_index == 0 {
+                                Language::En
+                            } else {
+                                Language::Tr
+                            };
+                            self.lang_from_settings = false;
+                            self.backend.send(Command::SetLanguage(self.lang));
+                            self.set_status(Key::StatusReady, &[]);
+                        }
+                    });
                 });
+                ui.add_space(6.0);
             });
-        });
     }
 
     fn render_nav(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("navigation")
-            .default_width(150.0)
-            .min_width(120.0)
+            .default_width(186.0)
+            .min_width(150.0)
             .show(ctx, |ui| {
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(self.t(Key::AppTitle).to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.muted()),
+                );
                 ui.add_space(6.0);
                 for page in Page::ALL {
-                    if ui
-                        .selectable_label(self.page == page, page.label(self.lang))
-                        .clicked()
-                    {
+                    let active = self.page == page;
+                    let icon = match page {
+                        Page::Launches => "◈",
+                        Page::Timeline => "◷",
+                        Page::Rules => "▤",
+                        Page::Stats => "▦",
+                        Page::Sources => "◉",
+                        Page::Export => "⇩",
+                    };
+                    let text = format!("{icon}   {}", page.label(self.lang));
+                    let button = ui.add(egui::Button::new(text).fill(if active {
+                        self.theme.accent().gamma_multiply(0.28)
+                    } else {
+                        self.theme.card()
+                    }));
+                    if button.clicked() {
                         self.page = page;
                     }
                 }
                 ui.add_space(12.0);
-                ui.separator();
-                match &self.catchup {
-                    CatchUpState::Running => {
-                        ui.label(self.t(Key::CatchupRunning));
-                        ui.spinner();
+                style::section(ui, self.t(Key::Status), self.theme);
+                style::card(ui, self.theme, |ui| {
+                    match &self.catchup {
+                        CatchUpState::Running => {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label(self.t(Key::CatchupRunning));
+                            });
+                        }
+                        CatchUpState::Done { count } => {
+                            ui.label(i18n::fill(
+                                self.t(Key::CatchupDone),
+                                &[("n", count.to_string())],
+                            ));
+                        }
+                        CatchUpState::Failed(err) => {
+                            ui.colored_label(
+                                Color32::from_rgb(0xF0, 0x62, 0x62),
+                                format!("{}: {}", self.t(Key::CatchupFailed), truncate(err, 48)),
+                            );
+                        }
                     }
-                    CatchUpState::Done { count } => {
-                        ui.label(i18n::fill(
-                            self.t(Key::CatchupDone),
-                            &[("n", count.to_string())],
-                        ));
-                    }
-                    CatchUpState::Failed(err) => {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {}",
+                            self.rows.len(),
+                            self.t(Key::RowsSelection)
+                        ))
+                        .color(self.theme.muted()),
+                    );
+                    if !self.catchup_partial.is_empty() {
                         ui.colored_label(
-                            Color32::from_rgb(0xF0, 0x62, 0x62),
-                            format!("{}: {}", self.t(Key::CatchupFailed), truncate(err, 60)),
+                            Color32::from_rgb(0xE8, 0xB5, 0x4B),
+                            format!(
+                                "{}: {}",
+                                self.t(Key::PartialWarnings),
+                                self.catchup_partial.len()
+                            ),
                         );
                     }
-                }
-                ui.label(format!(
-                    "{} {}",
-                    self.rows.len(),
-                    self.t(Key::RowsSelection)
-                ));
-                if !self.catchup_partial.is_empty() {
-                    ui.colored_label(
-                        Color32::from_rgb(0xE8, 0xB5, 0x4B),
-                        format!(
-                            "{}: {}",
-                            self.t(Key::PartialWarnings),
-                            self.catchup_partial.len()
-                        ),
-                    );
-                }
+                });
             });
     }
 
@@ -458,15 +525,36 @@ impl GuiApp {
             .default_width(370.0)
             .min_width(260.0)
             .show(ctx, |ui| {
-                ui.heading(self.t(Key::DetailTitle));
+                style::section(ui, self.t(Key::DetailTitle), self.theme);
                 let Some(event) = self.selected_event() else {
-                    ui.label(self.t(Key::DetailNone));
+                    style::empty_state(ui, self.theme, self.t(Key::DetailNone), "");
                     return;
                 };
                 let lang = self.lang;
                 egui::ScrollArea::vertical()
                     .id_salt("detail_scroll")
                     .show(ui, |ui| {
+                        style::card(ui, self.theme, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!("{}", event.risk.score))
+                                        .size(30.0)
+                                        .strong()
+                                        .color(verdict_color(event.risk.verdict)),
+                                );
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(verdict_text(event.risk.verdict, lang))
+                                            .strong(),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(truncate(&event.image_name, 30))
+                                            .size(11.0)
+                                            .color(self.theme.muted()),
+                                    );
+                                });
+                            });
+                        });
                         ui.horizontal_wrapped(|ui| {
                             ui.strong(&event.image_name);
                             if event.is_console_host() {
@@ -749,7 +837,56 @@ impl GuiApp {
     }
 
     fn render_launches(&mut self, ui: &mut egui::Ui) {
-        ui.heading(self.t(Key::NavLaunches));
+        ui.heading(
+            egui::RichText::new(self.t(Key::NavLaunches))
+                .size(20.0)
+                .strong(),
+        );
+        let overview: StatsModel = viewmodel::compute_stats(&self.events);
+        let tile_width = (ui.available_width() - 50.0) / 5.0;
+        ui.horizontal(|ui| {
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsTotal),
+                &overview.total.to_string(),
+                self.theme.accent(),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsConsole),
+                &overview.console.to_string(),
+                self.theme.accent2(),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsHidden),
+                &overview.hidden.to_string(),
+                Color32::from_rgb(0xE8, 0xB5, 0x4B),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsUnsigned),
+                &overview.unsigned.to_string(),
+                Color32::from_rgb(0xF0, 0x62, 0x62),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsAverageRisk),
+                &format!("{:.0}", overview.average_risk),
+                Color32::from_rgb(0x7A, 0xA9, 0xE0),
+                tile_width,
+            );
+        });
+        ui.add_space(6.0);
         let (search_hint, console_hint, hidden_hint, unsigned_hint, min_risk_hint) = (
             self.t(Key::SearchHint),
             self.t(Key::FilterConsole),
@@ -757,17 +894,19 @@ impl GuiApp {
             self.t(Key::FilterUnsigned),
             self.t(Key::MinRisk),
         );
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.filter.text)
-                    .hint_text(search_hint)
-                    .desired_width(240.0),
-            );
-            ui.checkbox(&mut self.filter.console_only, console_hint);
-            ui.checkbox(&mut self.filter.hidden_only, hidden_hint);
-            ui.checkbox(&mut self.filter.unsigned_only, unsigned_hint);
-            ui.label(format!("{} {}", min_risk_hint, self.filter.min_risk));
-            ui.add(egui::Slider::new(&mut self.filter.min_risk, 0..=100).show_value(false));
+        style::card(ui, self.theme, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.filter.text)
+                        .hint_text(search_hint)
+                        .desired_width(220.0),
+                );
+                ui.checkbox(&mut self.filter.console_only, console_hint);
+                ui.checkbox(&mut self.filter.hidden_only, hidden_hint);
+                ui.checkbox(&mut self.filter.unsigned_only, unsigned_hint);
+                ui.label(format!("{} {}", min_risk_hint, self.filter.min_risk));
+                ui.add(egui::Slider::new(&mut self.filter.min_risk, 0..=100).show_value(false));
+            });
         });
         let sort_keys = [
             SortKey::Time,
@@ -811,7 +950,19 @@ impl GuiApp {
         let mut selected = self.selected.clone();
         let mut sorted = filter_rows(&self.rows, &self.filter);
         sort_rows(&mut sorted, self.sort_key, self.descending);
-        ui.label(format!("{} {}", sorted.len(), self.t(Key::RowsSelection)));
+        ui.label(
+            egui::RichText::new(format!("{} {}", sorted.len(), self.t(Key::RowsSelection)))
+                .color(self.theme.muted()),
+        );
+        if sorted.is_empty() {
+            style::empty_state(
+                ui,
+                self.theme,
+                self.t(Key::NoLaunches),
+                self.t(Key::NoLaunchesHint),
+            );
+            return;
+        }
         egui::ScrollArea::vertical()
             .id_salt("launches_scroll")
             .auto_shrink([false, true])
@@ -846,14 +997,24 @@ impl GuiApp {
                                 20,
                             ));
                             ui.label(truncate(&cause_text(event, lang), 30));
-                            ui.label(confidence_text(event.confidence, lang));
-                            ui.colored_label(
-                                risk_color(event.risk.score),
-                                format!(
+                            let confidence_color = match event.confidence {
+                                whymycmd_core::Confidence::Certain => self.theme.accent(),
+                                whymycmd_core::Confidence::High => self.theme.accent2(),
+                                whymycmd_core::Confidence::Inferred => self.theme.muted(),
+                            };
+                            style::badge(
+                                ui,
+                                confidence_text(event.confidence, lang),
+                                confidence_color,
+                            );
+                            style::badge(
+                                ui,
+                                &format!(
                                     "{} {}",
                                     event.risk.score,
                                     verdict_text(event.risk.verdict, lang)
                                 ),
+                                risk_color(event.risk.score),
                             );
                             let sources = event
                                 .sources
@@ -1132,50 +1293,75 @@ impl GuiApp {
     fn render_stats(&mut self, ui: &mut egui::Ui) {
         ui.heading(self.t(Key::StatsTitle));
         let stats: StatsModel = viewmodel::compute_stats(&self.events);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{}: {}", self.t(Key::StatsTotal), stats.total));
-            ui.label(format!("{}: {}", self.t(Key::StatsConsole), stats.console));
-            ui.label(format!("{}: {}", self.t(Key::StatsHidden), stats.hidden));
-            ui.label(format!(
-                "{}: {}",
+        let tile_width = (ui.available_width() - 50.0) / 5.0;
+        ui.horizontal(|ui| {
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsTotal),
+                &stats.total.to_string(),
+                self.theme.accent(),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsConsole),
+                &stats.console.to_string(),
+                self.theme.accent2(),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
+                self.t(Key::StatsHidden),
+                &stats.hidden.to_string(),
+                Color32::from_rgb(0xE8, 0xB5, 0x4B),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
                 self.t(Key::StatsUnsigned),
-                stats.unsigned
-            ));
-            ui.label(format!(
-                "{}: {:.1}",
+                &stats.unsigned.to_string(),
+                Color32::from_rgb(0xF0, 0x62, 0x62),
+                tile_width,
+            );
+            style::stat_tile(
+                ui,
+                self.theme,
                 self.t(Key::StatsAverageRisk),
-                stats.average_risk
-            ));
+                &format!("{:.1}", stats.average_risk),
+                Color32::from_rgb(0x7A, 0xA9, 0xE0),
+                tile_width,
+            );
         });
         egui::ScrollArea::vertical()
             .id_salt("stats_scroll")
             .show(ui, |ui| {
-                ui.strong(self.t(Key::StatsVerdicts));
-                let total = stats.total.max(1) as f32;
-                for (count, label, color) in [
-                    (
-                        stats.calm,
-                        self.t(Key::VerdictCalm),
-                        verdict_color(Verdict::Calm),
-                    ),
-                    (
-                        stats.warn,
-                        self.t(Key::VerdictWarn),
-                        verdict_color(Verdict::Warn),
-                    ),
-                    (
-                        stats.alert,
-                        self.t(Key::VerdictAlert),
-                        verdict_color(Verdict::Alert),
-                    ),
-                ] {
-                    ui.add(
-                        egui::ProgressBar::new(count as f32 / total)
-                            .text(format!("{label}: {count}"))
-                            .fill(color),
-                    );
-                }
-                ui.separator();
+                style::section(ui, self.t(Key::StatsVerdicts), self.theme);
+                style::bars(
+                    ui,
+                    self.theme,
+                    &[
+                        (
+                            self.t(Key::VerdictCalm).to_string(),
+                            stats.calm,
+                            verdict_color(Verdict::Calm),
+                        ),
+                        (
+                            self.t(Key::VerdictWarn).to_string(),
+                            stats.warn,
+                            verdict_color(Verdict::Warn),
+                        ),
+                        (
+                            self.t(Key::VerdictAlert).to_string(),
+                            stats.alert,
+                            verdict_color(Verdict::Alert),
+                        ),
+                    ],
+                );
+                ui.add_space(6.0);
                 self.render_counts(ui, self.t(Key::StatsTopImages), &stats.top_images);
                 self.render_counts(ui, self.t(Key::StatsTopParents), &stats.top_parents);
                 let causes: Vec<(String, usize)> = stats
