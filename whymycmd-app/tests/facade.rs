@@ -523,7 +523,7 @@ impl Rig {
     }
 
     fn with_blackbox_range(config: AppConfig, retained: Option<(Ms, Ms)>) -> Self {
-        let dir = tempfile::tempdir_in("C:/Users/kngal/AppData/Local/Temp/opencode").unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let paths = Paths::with_root(dir.path().join("home")).unwrap();
         let repo = Arc::new(FakeRepo::default());
         let harvester = Arc::new(FakeHarvester::default());

@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Release notes on GitHub
 mirror these sections.
 
+## v0.3.2
+
+CI and release workflow fixes.
+
+- Facade integration tests now create their temporary directory in the system
+  temp location instead of a developer-specific path, so they run on any
+  machine.
+- Added the missing v0.3.1 section to CHANGELOG.md so the release workflow can
+  extract release notes from every tagged version.
+
+## v0.3.1
+
+Release metadata maintenance.
+
+- Full release descriptions for v0.1.0, v0.2.0 and v0.3.0 published on GitHub.
+- CHANGELOG.md now carries complete notes for every version.
+- Release workflow extracts the matching CHANGELOG section into the GitHub
+  release body automatically on future tags.
+- Facade integration tests now use the runner's system temp directory instead
+  of a developer-specific path.
+
 ## v0.3.0
 
 GUI received a full design-system upgrade while staying on egui.

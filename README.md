@@ -7,7 +7,7 @@
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-14e39a?style=flat-square)](https://www.microsoft.com/windows)
 [![Rust](https://img.shields.io/badge/built%20with-Rust-ef7d4a?style=flat-square)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-MIT-f2c14e?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.3.0-22d3ee?style=flat-square)](VERSIONING.md)
+[![Version](https://img.shields.io/badge/version-0.3.2-22d3ee?style=flat-square)](VERSIONING.md)
 
 </div>
 
