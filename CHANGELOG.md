@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Release notes on GitHub
 mirror these sections.
 
+## v0.3.3
+
+Release provenance fix.
+
+- Added the `attestations: write` permission required by
+  `actions/attest-build-provenance@v2` to persist build attestations.
+
 ## v0.3.2
 
 CI and release workflow fixes.

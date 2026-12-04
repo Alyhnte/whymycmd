@@ -3630,7 +3630,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "whymycmd-app"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -3646,7 +3646,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-capture"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -3656,7 +3656,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-cli"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "clap",
  "ctrlc",
@@ -3671,7 +3671,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -3680,7 +3680,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-forensic"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "chrono",
  "evtx",
@@ -3694,7 +3694,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-gui"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "eframe",
  "image",
@@ -3705,7 +3705,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-ipc"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -3715,7 +3715,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-rules"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "getrandom 0.4.3",
  "regex",
@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-service"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde_json",
  "whymycmd-app",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-store"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3753,7 +3753,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-system"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "rand",
  "serde",
@@ -3766,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "whymycmd-why"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "serde",
  "whymycmd-core",
